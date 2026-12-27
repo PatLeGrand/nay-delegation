@@ -34,6 +34,19 @@ export async function readQuotas({ loadConfig = loadQuotaConfig, clock = Date.no
   return pending;
 }
 
+// Quota d'un seul fournisseur : appeler un agent Codex ne doit pas lancer agy.
+export async function readProviderQuota(cli, { loadConfig = loadQuotaConfig, now = Date.now(),
+  codexReader = readCodex, agyReader = readAgy, claudeReader = readClaude, engineLoader = loadEngineConfig } = {}) {
+  try {
+    const config = loadConfig();
+    const readers = { codex: () => codexReader(config, now), agy: () => agyReader(config, engineLoader().agyBin),
+      claude: () => claudeReader(config, now) };
+    return { [cli]: await readers[cli]() };
+  } catch (error) {
+    return { [cli]: unknown(error.message) };
+  }
+}
+
 export function isAgentAvailable(agentName, quotas, config) {
   const agent = config.agents[agentName];
   if (!agent) return { available: true, reason: `Agent inconnu : ${agentName}` };
@@ -44,8 +57,9 @@ export function isAgentAvailable(agentName, quotas, config) {
     if (window.scope && window.scope !== agentName) continue;
     const threshold = specific && (!specific.window || specific.window === window.label) ? specific : config.thresholds?.default;
     // Sans seuil configuré (quotas.json illisible), on ne bloque pas plutôt que de planter.
-    if (remainingPct(window) < (threshold?.minRemainingPct ?? 0)) {
-      return { available: false, reason: `${window.label}${window.scope ? ` ${window.scope}` : ''} : ${remainingPct(window)} % restants` };
+    const minimum = threshold?.minRemainingPct ?? 0;
+    if (remainingPct(window) < minimum) {
+      return { available: false, reason: `${window.label}${window.scope ? ` ${window.scope}` : ''} : ${remainingPct(window)} % restants, seuil ${minimum} %` };
     }
   }
   return { available: true, reason: quota.stale ? 'Relevé périmé' : 'Quota suffisant' };

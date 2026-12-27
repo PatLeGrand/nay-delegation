@@ -178,6 +178,21 @@ dossier seul (`read_file(/chemin/dossier)` couvre tout ce qu'il contient).
 Les tests utilisent des processus et des flux simulés ; ils ne lancent aucun
 agent et ne consomment aucun jeton.
 
+### Quota bas : avertir, puis laisser décider
+
+Quand l'orchestrateur nomme un modèle (`nay run <agent>`, `--dev <agent>`) dont le quota est sous son
+seuil (`config/quotas.json`), Nay ne lance rien, affiche la raison et sort avec le code `2` :
+
+```text
+Quota bas : sol (5h : 24 % restants, seuil 25 %). Rien n’a été lancé.
+Pour continuer quand même, relance la même commande avec --force.
+```
+
+`--force` lance sans revérifier le quota. Avec `nay story` et `nay plan`, il s'utilise avec `--dev` et
+ne lève que le seuil de ce dev : les relecteurs restent choisis selon les quotas. Avec `nay role`, il
+sert quand tous les modèles du rôle sont sous leur seuil. Un quota inconnu n'avertit pas.
+Quand Nay choisit lui-même, il passe au modèle suivant et indique la raison (`sauté : …`).
+
 ## Projets détectés automatiquement
 
 Nay journalise le projet et la branche du dossier de travail. Les worktrees Git liés sont

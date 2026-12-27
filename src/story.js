@@ -229,7 +229,7 @@ async function proveTdd(check, cwd, commit) {
 export const checkOps = { load: (cwd) => loadChecks(cwd), run: (checks, cwd) => runChecks(checks, { cwd }), tdd: proveTdd };
 
 function createContext(brief, { cwd = process.cwd(), feature, maxRounds = 2, execute = runAgent,
-  isAvailable = () => true, delegation = readConfig('delegation'), git = gitOps, committer = commitAndRecord,
+  isAvailable = () => true, unavailableReason, delegation = readConfig('delegation'), git = gitOps, committer = commitAndRecord,
   checker = checkOps, dev = null, skipBaseline = false, baseline, roles, skipRoles = false,
   skipConformity = false, storyId } = {}) {
   const report = { dev: null, devSkipped: [], commits: [], reviews: [], conformity: [], roles: [], tdd: [],
@@ -239,9 +239,10 @@ function createContext(brief, { cwd = process.cwd(), feature, maxRounds = 2, exe
   const availability = (agent) => !unavailable.has(agent) && isAvailable(agent);
   const ctx = { brief, cwd, feature, maxRounds, git, committer, checker, delegation, forcedDev: dev, skipBaseline,
     baseline, roleConfig: roles, skipRoles, skipConformity, report, unavailable, availability,
-    isGit: false, checks: null, checksPrompt: '', autoRoles: [], touched: new Set(), dev: null, disputeNote: '',
+    unavailableReason, isGit: false, checks: null, checksPrompt: '', autoRoles: [], touched: new Set(), dev: null, disputeNote: '',
     run: (agent, prompt, options) => execute(agent, prompt, { ...options, storyId }),
-    choose: (role, author) => chooseAgent(role, { author, isAvailable: availability, delegation: ctx.delegation }),
+    choose: (role, author) => chooseAgent(role, { author, isAvailable: availability, unavailableReason,
+      delegation: ctx.delegation }),
     // Rôles hors relecteur : l'auteur du code est exclu explicitement.
     chooseForRole: (role, author) => chooseAgent(role, { delegation: ctx.delegation,
       isAvailable: (agent) => agent !== author && availability(agent) }),
@@ -300,6 +301,12 @@ async function prepare(ctx) {
   return true;
 }
 
+function offQuotaDev({ forcedDev, unavailableReason }) {
+  const reason = unavailableReason ? ` : ${unavailableReason(forcedDev)}` : '';
+  return `${forcedDev} (imposé par --dev) est indisponible${reason}. Rien n’a été lancé ; `
+    + 'ajoute --force pour le lancer quand même';
+}
+
 // Dev : on passe au suivant tant que l'agent qui a échoué n'a rien modifié.
 async function startDev(ctx) {
   const { report, git, cwd, isGit, forcedDev } = ctx;
@@ -310,9 +317,13 @@ async function startDev(ctx) {
       // `--dev` impose l'agent : pas de bascule vers un autre dev s'il échoue.
       if (forcedDev && ctx.unavailable.has(forcedDev)) throw new Error(`${forcedDev} (imposé par --dev) a échoué`);
       // Un agent imposé hors quota ou inconnu s'arrête ici, avant tout appel.
-      if (forcedDev && !ctx.availability(forcedDev)) throw new Error(`${forcedDev} (imposé par --dev) est indisponible`);
+      if (forcedDev && !ctx.availability(forcedDev)) throw new Error(offQuotaDev(ctx));
       if (forcedDev && !Object.hasOwn(readConfig('agents'), forcedDev)) throw new Error(`--dev : agent inconnu : ${forcedDev}`);
-      ({ agent } = forcedDev ? { agent: forcedDev } : ctx.choose('developpeur'));
+      const choice = forcedDev ? { agent: forcedDev, skipped: [] } : ctx.choose('developpeur');
+      agent = choice.agent;
+      // Un modèle écarté pour son quota est signalé, une seule fois, comme celui qui a échoué.
+      const known = new Set(report.devSkipped.map((entry) => entry.agent));
+      report.devSkipped.push(...choice.skipped.filter((entry) => !known.has(entry.agent)));
     } catch (error) {
       return ctx.stop('AUCUN AGENT', EXIT.noAgent, error.message);
     }

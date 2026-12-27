@@ -48,16 +48,28 @@ export function usageCommand(args, output, { dir = userConfigDir(), locate } = {
   return 0;
 }
 
+// Tous les modèles sous leur seuil : `--force` prend le premier de la liste, sinon l'erreur l'indique.
+function chooseForRole(id, { delegation, isAvailable, unavailableReason, failed, force }) {
+  const usable = (name) => !failed.has(name);
+  try {
+    return chooseAgent(id, { delegation, unavailableReason, isAvailable: (name) => usable(name) && isAvailable(name) });
+  } catch (error) {
+    if (!(delegation[id] ?? []).some((name) => usable(name) && !isAvailable(name))) throw error;
+    if (force) return chooseAgent(id, { delegation, unavailableReason, isAvailable: usable });
+    throw new Error(`${error.message}. Ajoute --force pour ignorer les seuils de quota`);
+  }
+}
+
 // Un rôle en lecture seule passe au modèle suivant en cas d'échec ; en écriture, on s'arrête
 // pour ne pas laisser deux agents modifier le même dossier.
-export async function roleCommand(args, { input, output, errorOutput, execute, isAvailable, readStdin, finish, committer,
+export async function roleCommand(args, { input, output, errorOutput, execute, isAvailable, unavailableReason, readStdin, finish, committer,
   locate }) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     cwd: { type: 'string' }, feature: { type: 'string' }, commit: { type: 'boolean', default: false },
-    diff: { type: 'string' },
+    diff: { type: 'string' }, force: { type: 'boolean', default: false },
   } });
   if (positionals.length !== 2) {
-    throw new Error('Usage : nay role <rôle> <brief.md|-> [--cwd <dossier>] [--feature <nom>] [--diff <révision>] [--commit]');
+    throw new Error('Usage : nay role <rôle> <brief.md|-> [--cwd <dossier>] [--feature <nom>] [--diff <révision>] [--commit] [--force]');
   }
   const [id, brief] = positionals;
   const cwd = resolve(values.cwd ?? process.cwd());
@@ -71,7 +83,8 @@ export async function roleCommand(args, { input, output, errorOutput, execute, i
   const prompt = `${rolePrompt(role, briefText)}${diff}${values.commit ? COMMIT_INSTRUCTIONS : ''}`;
   const unavailable = new Set();
   for (;;) {
-    const { agent, skipped } = chooseAgent(id, { delegation, isAvailable: (name) => !unavailable.has(name) && isAvailable(name) });
+    const { agent, skipped } = chooseForRole(id, { delegation, isAvailable, unavailableReason,
+      failed: unavailable, force: values.force });
     const skips = skipped.map(({ agent: name, reason }) => `${name} (${reason})`).join(', ');
     output.write(`Rôle : ${id} · agent ${agent}${skips ? ` · sautés : ${skips}` : ''}\n`);
     const result = await execute(agent, prompt, { mode: role.mode, cwd, feature: values.feature, role: id });

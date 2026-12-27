@@ -75,13 +75,14 @@ export function candidatesFor(role, { author, delegation = readConfig('delegatio
   return candidates.filter((agent) => role !== 'relecteur' || agent !== author);
 }
 
-export function chooseAgent(role, { author, isAvailable = () => true,
+// `unavailableReason` dit pourquoi un agent est écarté : l'orchestrateur peut alors décider de l'imposer.
+export function chooseAgent(role, { author, isAvailable = () => true, unavailableReason = () => 'indisponible',
   delegation = readConfig('delegation') } = {}) {
   if (typeof isAvailable !== 'function') throw new Error('isAvailable doit être une fonction');
   const skipped = [];
   for (const agent of roleCandidates(role, author, delegation)) {
     const reason = role === 'relecteur' && agent === author ? 'auteur'
-      : available(agent, isAvailable) ? null : 'indisponible';
+      : available(agent, isAvailable) ? null : unavailableReason(agent);
     if (!reason) return { agent, skipped };
     skipped.push({ agent, reason });
   }
