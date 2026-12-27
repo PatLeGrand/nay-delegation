@@ -35,7 +35,7 @@ const USAGE = `Usage :
       [--until done,failed,needs_input] [--all] [--timeout <min>]
   nay diagnose <storyId|callId> [--explain]   (chronologie et cause d'un échec ; --explain : avis d'un explorateur)
   nay role <rôle> <brief.md|-> [--cwd <dossier>] [--feature <nom>] [--diff <révision>] [--commit]
-  nay guide [--cwd <projet>]   (consignes de l'orchestrateur : rôles perso et du projet, règles, questions à poser)
+  nay guide [--cwd <projet>]   (consignes de l'orchestrateur : modèles disponibles, rôles perso et du projet, règles, questions à poser)
   nay usage <rôle> toujours|sur-demande|proposer|selon-diff <motif>…|demander [--cwd <projet>]
   nay choose <rôle> [--author <agent>] [--unavailable a,b]   (sans --unavailable : quotas réels)
   nay check-config [--cwd <projet>]

@@ -7,7 +7,10 @@ exécuté pas à pas par un agent IA comme par un humain.
 Linux et macOS. La skill de l'orchestrateur est dans [skills/nay/SKILL.md](skills/nay/SKILL.md) (Claude Code,
 Codex, Antigravity), à installer par un lien (section 6 du guide).
 
-L'orchestrateur (Claude Opus) coordonne ; le moteur exécute le travail mécanique :
+Nay met des modèles à la disposition de l'orchestrateur (Claude Opus), sans imposer de parcours :
+il choisit le modèle et l'appelle avec `nay run`. `nay guide` liste les modèles et les règles des
+rôles perso ; `nay story` et `nay plan`, qui enchaînent dev et relecture, sont facultatifs.
+Le moteur exécute le travail mécanique :
 appel des agents par leur CLI, choix du relecteur, fiches de fonctionnalité,
 travail en parallèle et journal de consommation des jetons.
 Une interface localhost expose cette consommation et le suivi des agents.
@@ -188,7 +191,7 @@ temporaires déclarés dans `config/projects.json` sont classés sans projet.
 `nay status --project -` pour les appels sans projet. L'API expose aussi la liste des projets et
 les agrégats de consommation par projet. [Documentation de l'API](docs/api.md)
 
-## Enchaîner dev et revue (`nay story`)
+## Enchaîner dev et revue (`nay story`, facultatif)
 
 ```bash
 node bin/nay.js story brief.md --cwd /chemin/du/projet [--feature <nom>] [--rounds 2] [--id <storyId>] [--dev <agent>] [--skip-baseline] [--no-roles] [--no-conformity]
@@ -306,7 +309,7 @@ affichés) ou désaccord à trancher, `2` aucun agent disponible. `--feature` va
 Si le dev s'arrête sur une question sans rien modifier, la story s'arrête (`BLOQUÉ`) et
 affiche la question.
 
-## Enchaîner plusieurs stories (`nay plan`)
+## Enchaîner plusieurs stories (`nay plan`, facultatif)
 
 ```bash
 nay plan livraison.md --cwd ./projet --feature livraison --parallel 2 --dev sol --rounds 3
