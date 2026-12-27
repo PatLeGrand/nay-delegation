@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildQuery } from '../ui/js/api.js';
+import { createVisibilityGate } from '../ui/js/visibility.js';
 import {
   formatTokens, formatDuration, formatPct, computeSinceIso, cacheRatio, normalizeRole,
 } from '../ui/js/format.js';
@@ -246,4 +247,25 @@ test('Hangar : nom suggéré, effort par défaut, tri des nouveaux modèles', as
   assert.equal(countNew({ providers: { codex: provider, agy: provider } }), 2);
   assert.equal(agentChanged({ effort: 'low', timeoutMin: 5 }, { effort: 'low' }), false);
   assert.equal(agentChanged({ effort: 'low', timeoutMin: 5 }, { timeoutMin: 6 }), true);
+});
+
+test('onglet caché : tâches sautées, une seule mise à jour au retour', () => {
+  const page = new EventTarget();
+  page.hidden = false;
+  const show = (visible) => { page.hidden = !visible; page.dispatchEvent(new Event('visibilitychange')); };
+  let runs = 0;
+  let returns = 0;
+  const whenVisible = createVisibilityGate(page, () => { returns++; });
+  whenVisible(() => { runs++; });
+  assert.equal(runs, 1);
+  show(false);
+  show(true);
+  assert.equal(returns, 0, 'rien de sauté : rien à rattraper');
+  show(false);
+  whenVisible(() => { runs++; });
+  whenVisible(() => { runs++; });
+  assert.deepEqual([runs, returns], [1, 0]);
+  show(true);
+  show(true);
+  assert.deepEqual([runs, returns], [1, 1]);
 });

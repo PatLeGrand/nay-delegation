@@ -26,6 +26,9 @@ export async function listAgents(root, userDir) {
 // Chaque modèle indique les agents qui l'utilisent déjà ; les autres sont « nouveaux » dans l'interface.
 export async function readModels(root, catalog, userDir) {
   const [data, agents] = await Promise.all([catalog.get(), readAgents(root, userDir)]);
+  // Relu à l'ouverture de la page et non au démarrage : lancé avec la session, le service précède
+  // le déverrouillage du trousseau et agy se croit déconnecté. La réponse n'attend pas la lecture.
+  catalog.refreshIfStale().catch((error) => process.stderr.write(`Catalogue des modèles : ${error.message}\n`));
   const providers = Object.fromEntries(Object.entries(data.providers).map(([cli, provider]) => [cli, {
     ...provider,
     models: provider.models.map((entry) => ({ ...entry, usedBy: Object.entries(agents)

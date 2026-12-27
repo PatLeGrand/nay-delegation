@@ -69,6 +69,35 @@ test('Catalogue : cache sur disque et une seule lecture des CLI à la fois', asy
   assert.equal(calls, 1);
 });
 
+test('Catalogue : relu seulement s’il est ancien, en échec depuis un moment ou si la liste Claude a changé', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'nay-models-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = { cachePath: 'models.json', maxAgeHours: 24, retryAfterHours: 1, claude: [{ model: 'claude-a' }] };
+  const hour = 3_600_000;
+  let calls = 0;
+  let codexDown = false;
+  const start = (at, settings = config) => createCatalog({ root, config: settings, now: () => at, listers: {
+    codex: async () => { calls++; if (codexDown) throw new Error('codex absent'); return []; },
+    agy: async () => [], claude: async () => claudeModels(settings),
+  } }).refreshIfStale();
+
+  await start(epoch);
+  assert.equal(calls, 1, 'aucun catalogue : lecture');
+  assert.equal((await start(epoch + 23 * hour)).fetchedAt, new Date(epoch).toISOString());
+  assert.equal(calls, 1, 'catalogue récent : aucune lecture');
+  codexDown = true;
+  await start(epoch + 24 * hour);
+  assert.equal(calls, 2, 'catalogue ancien : lecture');
+  await start(epoch + 24.5 * hour);
+  assert.equal(calls, 2, 'échec récent : pas de nouvel essai immédiat');
+  codexDown = false;
+  await start(epoch + 25 * hour);
+  assert.equal(calls, 3, 'échec depuis une heure : lecture');
+  const updated = { ...config, claude: [...config.claude, { model: 'claude-b' }] };
+  assert.equal((await start(epoch + 26 * hour, updated)).providers.claude.models.length, 2);
+  assert.equal(calls, 4, 'liste Claude changée : lecture');
+});
+
 const catalog = { providers: {
   codex: { status: 'ok', models: [{ model: 'gpt-6.2-sol', efforts: ['low', 'medium'] }] },
   agy: { status: 'error', models: [] },
@@ -109,7 +138,8 @@ test('API /api/models et /api/agents : ajout, modification, suppression et prote
   await writeFile(join(root, 'config/delegation.json'), JSON.stringify({ developpeur: ['sol'],
     relecteur: { parDefaut: ['sol'], selonAuteur: {} } }));
   let refreshes = 0;
-  const fake = { get: async () => catalog, refresh: async () => { refreshes++; return catalog; }, refreshing: () => false };
+  let checks = 0;
+  const fake = { get: async () => catalog, refreshIfStale: async () => { checks++; }, refresh: async () => { refreshes++; return catalog; }, refreshing: () => false };
   const server = createServer({ root, userDir: join(root, 'perso'), catalog: fake, config: { ...readConfig('ui'), port: 0 },
     quotasReader: async () => ({}) });
   try {
@@ -129,6 +159,7 @@ test('API /api/models et /api/agents : ajout, modification, suppression et prote
   };
 
   const models = await call('/api/models');
+  assert.equal(checks, 1, 'la page ouverte vérifie l’âge du catalogue');
   assert.deepEqual(models.body.providers.codex.models[0].usedBy, ['terra']);
   assert.equal((await call('/api/models/refresh', 'POST')).status, 200);
   assert.equal(refreshes, 1);

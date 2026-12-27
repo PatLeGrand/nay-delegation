@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { EFFORTS, loadEngineConfig, loadModelsConfig } from '../config.js';
 
 export const PROVIDERS = ['codex', 'agy', 'claude'];
@@ -115,8 +116,23 @@ export function createCatalog({ root, config = loadModelsConfig(), listers, now 
     return pending;
   }
 
+  // Un CLI en échec est réessayé plus tôt ; une liste Claude changée par une mise à jour de Nay
+  // est reprise tout de suite.
+  function isFresh(catalog) {
+    const allOk = PROVIDERS.every((provider) => catalog?.providers?.[provider]?.status === 'ok');
+    const maxAge = (allOk ? config.maxAgeHours : config.retryAfterHours) * 3_600_000;
+    const age = now() - Date.parse(catalog?.fetchedAt);
+    return age >= 0 && age < maxAge
+      && isDeepStrictEqual(catalog.providers?.claude?.models, claudeModels(config));
+  }
+
   return {
     refresh,
+    // Lister les modèles lance chaque CLI : inutile si le catalogue est récent.
+    async refreshIfStale() {
+      if (!current) await load();
+      return isFresh(current) ? current : refresh();
+    },
     refreshing: () => pending !== null,
     async get() { return (await load()) ?? refresh(); },
   };

@@ -1,5 +1,7 @@
 {
   "cachePath": ".nay/state/models.json",
+  "maxAgeHours": 24,
+  "retryAfterHours": 1,
   "listTimeoutSec": 60,
   "maxOutputBytes": 16777216,
   "defaultTimeoutMin": 30,

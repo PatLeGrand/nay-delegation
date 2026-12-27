@@ -493,6 +493,7 @@ la limite des requêtes et les intervalles SSE. Le serveur suit [le contrat API]
 Le sélecteur de projet en haut de page filtre les appels, la consommation, la télémétrie en
 direct et les stories. Les projets sont proposés par activité la plus récente, avec « Essais hors
 Git » quand le journal contient des appels sans projet. Le choix est mémorisé dans le navigateur.
+Un onglet caché ne relit plus rien (la lecture des quotas lance `agy`) ; il se remet à jour au retour.
 Changer de projet réinitialise le filtre de fonctionnalité. La branche s'affiche pour les appels
 sans fonctionnalité quand elle est connue.
 
@@ -527,7 +528,9 @@ clair/sombre, `Échap` pour fermer la boîte noire) :
 
 ### Catalogue des modèles
 
-Au démarrage, `nay ui` relit en arrière-plan les modèles de chaque CLI : `codex debug models`
+À l'ouverture de la page, `nay ui` relit en arrière-plan les modèles de chaque CLI si le catalogue
+a plus de `maxAgeHours` (24 h, `config/models.json`), plus de `retryAfterHours` (1 h) quand un CLI
+était en échec, ou si la liste Claude a changé ; le Hangar permet de l'actualiser à tout moment. Sources : `codex debug models`
 (modèles visibles), `agy models` (variantes `-low`…`-xhigh` regroupées en `modele-{effort}`) et,
 faute de commande côté Claude, la liste fixe `claude` de `config/models.json`. Le résultat est
 gardé dans `.nay/state/models.json` ; un CLI en échec garde son dernier catalogue, marqué périmé.
