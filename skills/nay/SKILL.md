@@ -35,6 +35,11 @@ nay run <modèle> <brief.md|-> --cwd <projet> --feature <nom> [--role <rôle>] [
 - `--read-only` pour explorer ou relire.
 - `--commit` pour que Nay committe : l'agent ne peut souvent pas écrire dans `.git` depuis son sandbox.
 - `--effort low|medium|high|xhigh` pour changer l'effort du modèle.
+- **Quota bas** : sous le seuil du modèle demandé, Nay avertit et ne lance rien (code `2`,
+  `Quota bas : sol (5h : 24 % restants, seuil 25 %)`). Ce n'est pas un refus : à toi de décider.
+  Relance la même commande avec `--force` pour continuer (choix de l'utilisateur, tâche courte, pas
+  d'équivalent), ou prends un autre modèle. Dis à l'utilisateur ce que tu as choisi. `--force` vaut
+  aussi pour `nay role`, et pour `nay story` et `nay plan` avec `--dev <agent>`.
 
 Pour choisir : le modèle que l'utilisateur nomme, sinon celui qui convient à la tâche dans la liste
 de `nay guide`. `nay quota` montre ce qui reste, `nay choose <rôle>` donne le premier modèle
