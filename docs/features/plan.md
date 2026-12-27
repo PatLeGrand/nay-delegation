@@ -28,3 +28,12 @@ dans des worktrees Git distincts.
 
 En mode série, les stories partagent le dossier du projet. En mode parallèle, l’orchestrateur reçoit
 les noms des branches à fusionner et conserve les worktrees pour examiner les résultats.
+
+## Fusion des dépendances
+
+En mode parallèle, une tâche part de la branche de sa première dépendance ; les branches des
+autres dépendances y sont fusionnées (`git merge --no-edit`) avant de lancer la story. Avant ce
+correctif, une tâche à plusieurs dépendances partait de la base et ne voyait le code d'aucune.
+Après la fusion, si le projet déclare des contrôles et que la base saine est active, un mélange
+cassé s'arrête en `BASE ROUGE` avant tout appel du dev. Un conflit annule la fusion et met la tâche en `ÉCHEC`,
+avec la branche « à examiner » ; ses descendants ne sont pas lancés.

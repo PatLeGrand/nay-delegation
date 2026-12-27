@@ -78,11 +78,23 @@ export async function planWorkspace(cwd, parallel) {
   return async (storyId, parents) => {
     const path = join(root, storyId);
     const branch = `nay/plan-${storyId}`;
-    // Une dépendance unique fournit une base sans fusionner de branches.
-    const revision = parents.length === 1 ? parents[0].branch : base;
-    await git('git', ['worktree', 'add', '-b', branch, path, revision], { cwd });
+    // La story part du premier parent ; les autres y sont fusionnés pour qu'elle voie tout leur code.
+    const [first, ...others] = parents;
+    await git('git', ['worktree', 'add', '-b', branch, path, first?.branch ?? base], { cwd });
+    for (const parent of others) await mergeParent(path, parent, branch);
     return { cwd: join(path, prefix), branch };
   };
+}
+
+// Un conflit arrête la tâche : la fusion est annulée et la branche reste à examiner.
+async function mergeParent(path, parent, branch) {
+  try {
+    await git('git', ['merge', '--no-edit', parent.branch], { cwd: path });
+  } catch (error) {
+    await git('git', ['merge', '--abort'], { cwd: path }).catch(() => {});
+    const reason = error.stdout?.trim() || error.stderr?.trim() || error.message;
+    throw Object.assign(new Error(`Fusion de ${parent.id} (${parent.branch}) impossible : ${reason}`), { branch });
+  }
 }
 
 async function startTask(task, parents, { workspace, storyRunner, storyOptions }) {
@@ -95,7 +107,7 @@ async function startTask(task, parents, { workspace, storyRunner, storyOptions }
       { ...storyOptions, cwd: location.cwd, storyId });
     return { ...report, id: task.id, storyId, branch };
   } catch (error) {
-    return { id: task.id, storyId, branch, code: 1, status: 'ÉCHEC', detail: error.message };
+    return { id: task.id, storyId, branch: branch ?? error.branch, code: 1, status: 'ÉCHEC', detail: error.message };
   }
 }
 

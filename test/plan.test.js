@@ -122,3 +122,57 @@ test('Deux stories simultanées au plus, chacune sur une branche isolée', async
   for (const branch of branches.values()) assert.ok(result.output.includes(`branche à fusionner ${branch}`));
   assert.equal(await git(repo, 'rev-parse', 'HEAD'), initial);
 });
+
+async function gitRepo(t) {
+  const repo = await mkdtemp(join(tmpdir(), 'nay-plan-merge-'));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  const run = promisify(execFile);
+  const git = async (cwd, ...args) => (await run('git', args, { cwd })).stdout.trim();
+  await git(repo, 'init', '--quiet');
+  await git(repo, 'config', 'user.name', 'Test');
+  await git(repo, 'config', 'user.email', 'test@example.invalid');
+  await writeFile(join(repo, 'base.txt'), 'base\n');
+  await git(repo, 'add', '.');
+  await git(repo, 'commit', '--quiet', '-m', 'base');
+  return { repo, git };
+}
+
+// Chaque story commite un fichier ; `files` donne son nom et son contenu par tâche.
+function committingStory(git, files, seen) {
+  return async (brief, { cwd }) => {
+    const id = brief.at(-1);
+    seen.set(id, cwd);
+    const [name, content] = files[id] ?? [`${id}.txt`, `${id}\n`];
+    await writeFile(join(cwd, name), content);
+    await git(cwd, 'add', '.');
+    await git(cwd, 'commit', '--quiet', '-m', id);
+    return success;
+  };
+}
+
+test('Plusieurs dépendances : leurs branches sont fusionnées avant la story', async t => {
+  const plan = await fixture(t);
+  const { repo, git } = await gitRepo(t);
+  const seen = new Map();
+  const result = await plan(task('A') + task('B') + task('C', 'A, B'),
+    committingStory(git, {}, seen), ['--parallel', '2'], repo);
+  assert.equal(result.code, 0, result.errors + result.output);
+  const files = await git(seen.get('C'), 'ls-files');
+  assert.deepEqual(files.split('\n').sort(), ['A.txt', 'B.txt', 'C.txt', 'base.txt']);
+});
+
+test('Conflit entre dépendances : tâche en échec, fusion annulée, story non lancée', async t => {
+  const plan = await fixture(t);
+  const { repo, git } = await gitRepo(t);
+  const seen = new Map();
+  const files = { A: ['base.txt', 'A\n'], B: ['base.txt', 'B\n'] };
+  const result = await plan(task('A') + task('B') + task('C', 'A, B') + task('D', 'C'),
+    committingStory(git, files, seen), ['--parallel', '2'], repo);
+  assert.equal(result.code, 1);
+  assert.ok(!seen.has('C') && !seen.has('D'));
+  const line = result.output.split('\n').find(text => text.startsWith('C · '));
+  assert.match(line, /^C · ÉCHEC · .*branche à examiner nay\/plan-(\w+) · Fusion de B/);
+  const worktree = join(repo, '.nay/worktrees', /nay\/plan-(\w+)/.exec(line)[1]);
+  assert.equal(await git(worktree, 'status', '--porcelain'), '');
+  assert.match(result.output, /^D · non lancée/m);
+});
