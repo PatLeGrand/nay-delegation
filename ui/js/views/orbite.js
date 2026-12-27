@@ -233,7 +233,7 @@ function renderOrrerySvg(model, state, actions) {
     ].filter(Boolean).join(' ');
 
     const ariaParts = [
-      `${node.label} (${node.provider})`,
+      `${node.label} (${node.servedBy})`,
       node.isRunning ? `${node.runningCalls.length} appel en cours` : `${node.usage.calls} appels`,
       node.available ? 'disponible' : 'indisponible',
     ];
@@ -475,7 +475,7 @@ function renderSelectedAgentDock(node, state, actions) {
           el('span', { class: 'agent-orb', style: { '--agent-color': node.color } }, node.glyph),
           el('div', null,
             el('h2', { class: 'panel__title' }, node.label),
-            el('span', { class: 'mono muted' }, `${node.provider.toUpperCase()} · ${node.available ? 'Disponible' : 'Indisponible'}`),
+            el('span', { class: 'mono muted' }, `${node.servedBy.toUpperCase()} · ${node.available ? 'Disponible' : 'Indisponible'}`),
           ),
         ),
         el('button', { type: 'button', class: 'btn btn-ghost btn-xs', onClick: () => actions.selectAgent(null) }, '← Flotte'),

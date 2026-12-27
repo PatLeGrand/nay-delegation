@@ -1,16 +1,28 @@
 import { isSessionId } from '../session.js';
 import { readConfig } from '../config.js';
+import { isProviderName } from '../agents.js';
 import { toolDescriptor } from './events.js';
 import { emptyUsage, failResult } from './usage.js';
 
 // skipPermissions : sandbox levé en écriture, contrôlé en amont (worktree Git lié uniquement).
-export function buildArgs({ model, effort, mode = 'write', cwd, outputFile, resume, skipPermissions = false }) {
+// provider : fournisseur de modèles de Codex (ex. « ollama », intégré). Un modèle local a peu de
+// contexte : on ignore la config perso (plugins, MCP) et on coupe les fonctions qui gonflent la
+// requête (~67 000 jetons sinon, ~5 600 ainsi).
+export const LOCAL_DISABLED_FEATURES = ['apps', 'browser_use', 'browser_use_external', 'computer_use',
+  'image_generation', 'multi_agent', 'plugins', 'goals', 'hooks', 'in_app_browser'];
+
+export function buildArgs({ model, effort, mode = 'write', cwd, outputFile, resume, skipPermissions = false, provider }) {
   const sandbox = mode !== 'write' ? 'read-only' : skipPermissions ? 'danger-full-access' : 'workspace-write';
+  // Le nom est inséré dans une valeur TOML : un guillemet y ajouterait d'autres réglages.
+  if (provider !== undefined && !isProviderName(provider)) throw new Error(`Fournisseur invalide : ${provider}`);
+  const providerArgs = provider ? ['--ignore-user-config',
+    ...LOCAL_DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
+    '-c', `model_provider="${provider}"`] : [];
   if (resume) return ['exec', 'resume', '--json', '--skip-git-repo-check', '-m', model,
-    '-c', `model_reasoning_effort=${effort}`, '-c',
+    '-c', `model_reasoning_effort=${effort}`, ...providerArgs, '-c',
     `sandbox_mode="${sandbox}"`, '-o', outputFile, '--', resume, '-'];
   return ['exec', '--json', '--skip-git-repo-check', '-C', cwd, '-m', model,
-    '-c', `model_reasoning_effort=${effort}`, '-s', sandbox, '-o', outputFile, '-'];
+    '-c', `model_reasoning_effort=${effort}`, ...providerArgs, '-s', sandbox, '-o', outputFile, '-'];
 }
 
 export function parseResult(stdout, outputText = '') {

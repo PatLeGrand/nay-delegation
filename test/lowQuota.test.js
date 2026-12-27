@@ -35,6 +35,9 @@ test('nay run sous le seuil : avertit sans lancer, --force lance sans relire le 
   assert.equal(calls, 1);
   const enough = await nay(['run', 'sonnet', '-'], { execute });
   assert.equal(enough.code, 0, 'quota inconnu : lancé');
+  const local = await nay(['run', 'gemma-local', '-'], { execute,
+    providerQuotaReader: () => assert.fail('quota lu pour un modèle local') });
+  assert.equal(local.code, 0);
 });
 
 test('Quota d’un seul fournisseur : les autres CLI ne sont pas interrogés', async () => {

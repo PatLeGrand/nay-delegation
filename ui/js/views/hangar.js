@@ -3,7 +3,7 @@ import { AGENT_DEFAULT_TIMEOUT_MIN, AGENT_MAX_TIMEOUT_MIN, PROVIDER_LABELS, ROLE
 import { el } from '../dom.js';
 import { agentColor, agentGlyph, agentLabel } from '../format.js';
 import {
-  agentChanged, countNew, defaultEffort, effortsFor, modelKey, sortedModels, suggestAgentName,
+  agentChanged, countNew, defaultEffort, effortsFor, findEntry, isRetired, modelKey, sortedModels, suggestAgentName,
 } from '../hangar-model.js';
 
 function roleText(role) {
@@ -26,10 +26,6 @@ function effortSelect({ entry, value, label, focusKey, onChange }) {
 function timeoutInput({ value, label, focusKey, onInput }) {
   return el('input', { class: 'input input-xs mono', type: 'number', min: '1', max: String(AGENT_MAX_TIMEOUT_MIN),
     step: '1', value: String(value), 'aria-label': label, dataset: { focusKey }, onInput });
-}
-
-function findEntry(models, agent) {
-  return models?.providers?.[agent.cli]?.models?.find((entry) => entry.model === agent.model) ?? null;
 }
 
 function renderFleet(state, actions) {
@@ -56,11 +52,11 @@ function renderFleet(state, actions) {
           const used = roles[name] ?? [];
           const entry = findEntry(state.models, agent);
           const changed = agentChanged(agent, edit);
-          const retired = state.models?.providers?.[agent.cli]?.status === 'ok' && !entry;
+          const retired = isRetired(state.models, agent);
           return el('tr', { class: changed ? 'is-dirty' : null },
             el('td', null, el('span', { class: 'agent-tag', style: { '--agent-color': agentColor(name) } },
               el('span', { class: 'agent-tag__glyph', 'aria-hidden': 'true' }, agentGlyph(name)), agentLabel(name))),
-            el('td', { class: 'mono small' }, agent.cli),
+            el('td', { class: 'mono small' }, agent.provider ? `${agent.cli} · ${agent.provider}` : agent.cli),
             el('td', { class: 'mono small' }, agent.model,
               retired ? el('span', { class: 'badge badge-warn hangar-badge', title: 'Ce modèle n’apparaît plus dans le catalogue du CLI' }, 'retiré') : null),
             el('td', null, effortSelect({ entry, value: edit.effort ?? agent.effort, label: `Effort de ${name}`,

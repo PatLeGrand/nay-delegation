@@ -116,6 +116,16 @@ test('Validation d’un agent : champs, catalogue, efforts et modèle retiré', 
   assert.match(validateAgent({ ...agent, cli: 'autre' }, options)[0], /CLI inconnu/);
   assert.match(validateAgent({ ...agent, extra: 1 }, options)[0], /Champs inconnus/);
   assert.match(validateAgent({ ...agent, model: 'a"b' }, options)[0], /Modèle invalide/);
+  const local = { cli: 'codex', provider: 'litellm', model: 'qwen3:8b', effort: 'medium', timeoutMin: 30 };
+  assert.deepEqual(validateAgent(local, options), []);
+  assert.match(validateAgent({ ...local, cli: 'agy' }, options)[0], /Fournisseur invalide/);
+  assert.match(validateAgent({ ...local, provider: 'a"b' }, options)[0], /Fournisseur invalide/);
+  assert.match(validateAgent({ ...agent, model: 'qwen3:8b' }, options)[0], /Modèle invalide/);
+  const cloud = { ...local, model: 'absent' };
+  assert.deepEqual(validateAgent(cloud, { ...options, previous: cloud }), []);
+  const { provider: _provider, ...withoutProvider } = cloud;
+  assert.match(validateAgent(withoutProvider, { ...options, previous: cloud })[0], /absent du catalogue/,
+    'retirer le fournisseur ramène au catalogue du CLI');
   assert.deepEqual(validateName('sol-6.2', { sol: {} }), []);
   for (const name of ['sol', 'Sol', '6sol', 'orchestrateur', '', 'a/b']) assert.equal(validateName(name, { sol: {} }).length, 1, name);
 });
@@ -161,6 +171,13 @@ test('API /api/models et /api/agents : ajout, modification, suppression et prote
   const models = await call('/api/models');
   assert.equal(checks, 1, 'la page ouverte vérifie l’âge du catalogue');
   assert.deepEqual(models.body.providers.codex.models[0].usedBy, ['terra']);
+  // Un agent local homonyme n'utilise pas le modèle du CLI.
+  const local = { name: 'local', cli: 'codex', provider: 'ollama', model: 'gpt-6.2-sol', effort: 'low', timeoutMin: 30 };
+  assert.equal((await call('/api/agents', 'POST', local)).status, 201);
+  assert.deepEqual((await call('/api/models')).body.providers.codex.models[0].usedBy, ['terra']);
+  const served = (await call('/api/quota')).body.agents.find((agent) => agent.name === 'local');
+  assert.deepEqual([served.provider, served.servedBy], ['codex', 'ollama']);
+  assert.equal((await call('/api/agents/local', 'DELETE')).status, 200);
   assert.equal((await call('/api/models/refresh', 'POST')).status, 200);
   assert.equal(refreshes, 1);
   assert.equal((await call('/api/models/refresh', 'POST', undefined, {})).status, 403);

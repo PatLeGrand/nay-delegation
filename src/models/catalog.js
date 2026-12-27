@@ -138,6 +138,11 @@ export function createCatalog({ root, config = loadModelsConfig(), listers, now 
   };
 }
 
+// Un agent servi par un autre fournisseur (Ollama…) n'utilise pas le modèle du CLI, même homonyme.
+export function usesModel(agent, cli, model) {
+  return agent.cli === cli && !agent.provider && agent.model === model;
+}
+
 export function findModel(catalog, cli, model) {
   return catalog?.providers?.[cli]?.models?.find((entry) => entry.model === model) ?? null;
 }

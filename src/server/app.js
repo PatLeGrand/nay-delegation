@@ -62,7 +62,7 @@ async function readApi(pathname, params, context) {
   if (pathname === '/api/quota') {
     const [providers, agentsConfig] = await Promise.all([quotasReader(), context.agentsConfig()]);
     return { providers, agents: Object.entries(agentsConfig.agents).map(([name, agent]) =>
-      ({ name, provider: agent.cli, ...isAgentAvailable(name, providers, agentsConfig) })) };
+      ({ name, provider: agent.cli, servedBy: agent.provider ?? agent.cli, ...isAgentAvailable(name, providers, agentsConfig) })) };
   }
   if (pathname === '/api/status') return readStatus(await todayFile(), monitorConfig, now(), feature, project);
   if (pathname.startsWith('/api/calls/')) {

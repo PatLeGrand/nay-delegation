@@ -113,11 +113,14 @@ test('check-config renvoie 1 et toutes les erreurs d’une configuration invalid
   await writeFile(join(cwd, 'config/delegation.json'), JSON.stringify({
     developpeur: ['inconnu', 'inconnu'], explorateur: [],
   }));
+  await writeFile(join(cwd, 'config/agents.json'), JSON.stringify({
+    hydrogen: { cli: 'agy', provider: 'ollama', model: 'm', effort: 'low', timeoutMin: 5 },
+  }));
   const { runCommand: runCopiedCommand } = await import(pathToFileURL(join(cwd, 'src/command.js')));
   const captured = streams();
   assert.equal(await runCopiedCommand(['check-config'], captured), 1);
   assert.equal(captured.stdout, '');
-  for (const message of [/agent inconnu/, /doublon/, /explorateur.*liste non vide/,
+  for (const message of [/agent hydrogen : Fournisseur invalide/, /agent inconnu/, /doublon/, /explorateur.*liste non vide/,
     /relecteur.parDefaut.*liste non vide/]) assert.match(captured.stderr, message);
 });
 

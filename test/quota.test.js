@@ -44,6 +44,12 @@ test('Sans seuils configurés, la disponibilité ne plante pas', () => {
   assert.equal(isAgentAvailable('sol', quotas, config).available, true);
 });
 
+test('Un agent servi par un fournisseur local est toujours disponible, hors quota', () => {
+  const config = { agents: { local: { cli: 'codex', provider: 'litellm' } }, thresholds: { default: { minRemainingPct: 50 } } };
+  const quotas = { codex: { status: 'ok', windows: [{ label: '5h', remainingPct: 0, resetsAt: '2099-01-01T00:00:00Z' }] } };
+  assert.equal(isAgentAvailable('local', quotas, config).available, true);
+});
+
 test('Les seuils et les fenêtres propres déterminent la disponibilité', () => {
   const config = { agents: { sol: { cli: 'codex' }, luna: { cli: 'codex' }, argon: { cli: 'agy' } },
     thresholds: { default: { minRemainingPct: 5 }, sol: { window: '5h', minRemainingPct: 25 }, luna: { minRemainingPct: 0 } } };

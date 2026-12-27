@@ -12,7 +12,7 @@ import { formatStory, runStory } from './story.js';
 import { formatTask, parsePlan, planWorkspace, runPlan } from './plan.js';
 import { runAgent } from './runAgent.js';
 import { candidatesFor, chooseAgent, validateDelegation } from './delegation.js';
-import { loadEngineConfig, loadEventConfig, readConfig, repositoryRoot } from './config.js';
+import { loadEngineConfig, loadEventConfig, loadModelsConfig, readConfig, repositoryRoot } from './config.js';
 import { createJournal } from './eventLog.js';
 import { waitCommand } from './wait.js';
 import { diagnoseCommand } from './diagnose.js';
@@ -23,7 +23,8 @@ import { startServer } from './server/app.js';
 import { readProviderQuota, readQuotas, isAgentAvailable, quotaAgentConfig } from './quota/index.js';
 import { remainingPct } from './quota/common.js';
 import { runUpdate } from './update.js';
-import { createCatalog } from './models/catalog.js';
+import { createCatalog, usesModel } from './models/catalog.js';
+import { validateAgent } from './agents.js';
 
 const USAGE = `Usage :
   nay run <agent> <brief.md|-> [--read-only] [--feature <nom>] [--role <rôle>] [--cwd <dossier>] [--commit] [--effort low|medium|high|xhigh] [--force]
@@ -103,8 +104,9 @@ async function devAvailability(quotasReader, { dev, force }) {
 // Une relance avec --force ne relit pas le quota : la décision est prise.
 async function lowQuota(agent, providerQuotaReader) {
   const config = quotaAgentConfig();
-  const cli = config.agents[agent]?.cli;
-  if (!cli) return null;
+  const { cli, provider } = config.agents[agent] ?? {};
+  // Un modèle local n'a pas de quota à lire.
+  if (!cli || provider) return null;
   const { available, reason } = isAgentAvailable(agent, await providerQuotaReader(cli), config);
   return available ? null : lowQuotaWarning(agent, reason);
 }
@@ -219,7 +221,7 @@ export function formatCatalog(data, agents) {
     lines.push(provider.status === 'ok' ? `${cli}${when}`
       : `${cli} · erreur : ${provider.reason}${provider.stale ? ` (dernier catalogue${when.replace(' · lu', ', lu')})` : ''}`);
     for (const entry of provider.models) {
-      const users = Object.entries(agents).filter(([, agent]) => agent.cli === cli && agent.model === entry.model)
+      const users = Object.entries(agents).filter(([, agent]) => usesModel(agent, cli, entry.model))
         .map(([name]) => name);
       lines.push(`  ${entry.model.padEnd(32)} ${(entry.efforts.join(',') || '-').padEnd(24)} ${users.join(', ') || 'nouveau'}`);
     }
@@ -231,7 +233,12 @@ export function formatCatalog(data, agents) {
 function checkConfigCommand(args, output, engineLoader = loadEngineConfig) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { cwd: { type: 'string' } } });
   if (positionals.length) throw new Error(USAGE);
-  const errors = validateDelegation(readConfig('delegation'), Object.keys(readConfig('agents')));
+  const agents = readConfig('agents');
+  const { maxTimeoutMin } = loadModelsConfig();
+  // Un agent écrit à la main n'est pas passé par la validation de l'interface.
+  const errors = [...Object.entries(agents).flatMap(([name, agent]) =>
+    validateAgent(agent, { maxTimeoutMin }).map((error) => `agent ${name} : ${error}`)),
+  ...validateDelegation(readConfig('delegation'), Object.keys(agents))];
   if (errors.length) throw new Error(errors.join('\n'));
   const report = loadRolesReport({ cwd: resolve(values.cwd ?? process.cwd()) });
   output.write('Configuration de délégation valide\n');

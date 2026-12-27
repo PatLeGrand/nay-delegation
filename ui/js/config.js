@@ -68,10 +68,13 @@ export const AGENT_META = {
   neon: { color: '#06b6d4', glyph: '◈', provider: 'agy', label: 'Neon' },
   hydrogen: { color: '#fb7185', glyph: '◉', provider: 'agy', label: 'Hydrogen' },
   argon: { color: '#a855f7', glyph: '⬡', provider: 'agy', label: 'Argon' },
+  carbon: { color: '#475569', glyph: '◆', provider: 'agy', label: 'Carbon' },
   'gemini-flash': { color: '#f97316', glyph: '⚡', provider: 'agy', label: 'Gemini Flash' },
   sonnet: { color: '#3b82f6', glyph: '♫', provider: 'claude', label: 'Sonnet' },
   haiku: { color: '#14b8a6', glyph: '◌', provider: 'claude', label: 'Haiku' },
   opus: { color: '#f5a623', glyph: '◎', provider: 'claude', label: 'Opus' },
+  'gemma-local': { color: '#7c3aed', glyph: '⌂', provider: 'codex', label: 'Gemma local' },
+  'qwen-local': { color: '#0d9488', glyph: '⌂', provider: 'codex', label: 'Qwen local' },
 };
 export const FALLBACK_COLORS = ['#64748b', '#d97706', '#0ea5e9', '#ec4899', '#84cc16'];
 
@@ -152,6 +155,8 @@ export const MOCK_PRICING_PER_M = {
   'gemini-flash': { input: 0.35, cached: 0.04, output: 1.4 },
   sonnet: { input: 3.0, cached: 0.3, output: 15.0 },
   haiku: { input: 0.8, cached: 0.08, output: 4.0 },
+  'gemma-local': { input: 0, cached: 0, output: 0 },
+  'qwen-local': { input: 0, cached: 0, output: 0 },
   default: { input: 2.0, cached: 0.2, output: 10.0 },
 };
 
