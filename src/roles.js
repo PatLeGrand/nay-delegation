@@ -1,15 +1,16 @@
 // Rôles ajoutés par le dev (adversaire, sécurité, UI…) et règle d'usage que l'orchestrateur suit.
+import { rolesUsing } from './agents.js';
 import { readConfig } from './config.js';
 import { AGENTS_DIR, OVERRIDES_FILE, PATH_USAGE, readProjectRoles, withRoleChains } from './projectRoles.js';
 
 // Rôles intégrés : leur comportement ne change pas, ils n'ont pas de règle d'usage.
 export const BUILTIN_ROLES = {
   explorateur: 'lit le code et rapporte, en lecture seule',
-  developpeur: 'écrit le code (nay story)',
+  developpeur: 'écrit le code',
   tachesFaciles: 'tâches de code simples',
   surAppel: 'secours sur demande explicite',
   conformite: 'vérifie que le changement fait ce que demande le brief, ni plus ni moins (nay story)',
-  relecteur: 'relit le travail d’un autre modèle (nay story)',
+  relecteur: 'relit le travail d’un autre modèle',
 };
 
 export const USAGES = {
@@ -130,12 +131,32 @@ export function usagesFor(role) {
     : Object.fromEntries(Object.entries(USAGES).filter(([key]) => key !== PATH_USAGE));
 }
 
-// Texte lu par l'orchestrateur en début de session : rôles, règles, et questions à poser.
+// Rôles où la délégation place l'agent : une indication pour choisir, pas une obligation.
+// Être l'auteur d'une liste `selonAuteur` ne fait pas de l'agent un relecteur.
+function suggestedRoles(name, delegation) {
+  const roles = rolesUsing(delegation, name).filter((role) => !role.endsWith(`.selonAuteur.${name}`));
+  return [...new Set(roles.map((role) => role.split('.')[0]))];
+}
+
+function agentLine(name, agent, delegation) {
+  const model = agent.model.replaceAll('{effort}', agent.effort);
+  const roles = suggestedRoles(name, delegation);
+  return `- **${name}** — ${model}, effort ${agent.effort} (${agent.provider ?? agent.cli})${
+    roles.length ? ` · ${roles.join(', ')}` : ''}`;
+}
+
+// Texte lu par l'orchestrateur en début de session : modèles, rôles, règles, et questions à poser.
 // `project` : projet du dossier courant, dont les sous-agents sont importés comme rôles.
-export function formatGuide(roles, delegation, { project = null, errors = [], masked = [] } = {}) {
+export function formatGuide(roles, delegation, { agents = {}, project = null, errors = [], masked = [] } = {}) {
   const lines = ['# Nay — consignes pour l’orchestrateur', '',
-    'Comportement par défaut, inchangé : code courant → `nay story <brief> --cwd <projet> --feature <nom>`',
-    '(développeur puis relecteur d’un autre modèle). Rôles intégrés :',
+    'Nay met des modèles à disposition ; aucun parcours n’est imposé. Choisis librement : faire le travail',
+    'toi-même, ou appeler le modèle qui convient avec `nay run <modèle> <brief> --cwd <projet> --feature <nom>`',
+    '(`--read-only` pour explorer ou relire). `nay story` et `nay plan` enchaînent dev et relecture :',
+    'facultatifs, seulement si l’utilisateur le demande.',
+    '', '## Modèles disponibles', '',
+    'Après « · » : rôles où l’utilisateur place ce modèle, à titre indicatif. Quotas restants : `nay quota`.', '',
+    ...Object.entries(agents).map(([name, agent]) => agentLine(name, agent, delegation)),
+    '', 'Rôles intégrés (`nay choose <rôle>` donne le premier modèle disponible) :',
     ...Object.entries(BUILTIN_ROLES).map(([id, what]) => `- ${id} : ${what}`)];
   const custom = Object.entries(roles);
   const own = custom.filter(([, role]) => role.source !== 'projet');

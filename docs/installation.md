@@ -94,7 +94,7 @@ git -C /tmp/nay-essai log --oneline -1
 Remplace `<agent>` par un agent dont le CLI est installé (`sol`, `hydrogen`, `sonnet`…).
 Réussite : la sortie se termine par `Commit : <hash> <message>` et `git log` le montre.
 
-Puis la boucle complète, qui choisit elle-même dev et relecteur :
+Puis, facultatif, la boucle complète, qui choisit elle-même dev et relecteur :
 
 ```bash
 node ~/Documents/Projets/nay-delegation/bin/nay.js story /tmp/brief.md --cwd /tmp/nay-essai

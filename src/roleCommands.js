@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { COMMIT_INSTRUCTIONS } from './commit.js';
 import { chooseAgent } from './delegation.js';
 import { PATH_USAGE, saveProjectUsage } from './projectRoles.js';
+import { loadAgents } from './config.js';
 import { getRole, loadRolesReport, formatGuide, roleDelegation, rolePrompt, usagesFor } from './roles.js';
 import { gitOps } from './story.js';
 import { readLayer, userConfigDir, writeLayer } from './userConfig.js';
@@ -17,7 +18,7 @@ export function guideCommand(args, output, { locate } = {}) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { cwd: { type: 'string' } } });
   if (positionals.length) throw new Error('Usage : nay guide [--cwd <projet>]');
   const report = loadRolesReport({ cwd: resolve(values.cwd ?? process.cwd()), locate });
-  output.write(formatGuide(report.roles, roleDelegation(report.roles), report));
+  output.write(formatGuide(report.roles, roleDelegation(report.roles), { ...report, agents: loadAgents() }));
   return 0;
 }
 

@@ -54,7 +54,8 @@ test('guide : comportement par défaut, règles et questions avec réponses prop
     ui: { ...adversaire, label: 'Agent UI', description: 'interface', mode: 'write', usage: 'proposer' },
     style: { ...adversaire, label: 'Style', description: 'mise en forme', mode: 'write', usage: 'toujours' } };
   const guide = formatGuide(roles, { adversaire: ['terra', 'haiku'], securite: ['sonnet'] });
-  assert.match(guide, /nay story <brief>/);
+  assert.match(guide, /aucun parcours n’est imposé/);
+  assert.match(guide, /nay run <modèle> <brief>/);
   assert.match(guide, /\*\*adversaire\*\* — Agent adversaire \(lecture seule, terra → haiku\)/);
   assert.match(guide, /Toujours : lancé automatiquement par `nay story` après la relecture ; hors story, lance-le sans demander \(nay role securite <brief> --cwd <projet> --diff HEAD\)/);
   assert.match(guide, /ui\*\* — Agent UI \(écriture, aucun modèle/);
@@ -67,6 +68,20 @@ test('guide : comportement par défaut, règles et questions avec réponses prop
   assert.match(formatGuide({}, {}), /Aucun rôle perso/);
   assert.match(rolePrompt({ ...adversaire, instructions: 'Écris des tests qui échouent.' }, 'brief'),
     /^Tu interviens comme « Agent adversaire » : cherche à casser le code\nÉcris des tests qui échouent\.\n\n---\nbrief$/);
+});
+
+test('guide : modèles à disposition avec leurs rôles indicatifs', () => {
+  const agents = {
+    neon: { cli: 'agy', model: 'gemini-4-neon-{effort}', effort: 'medium' },
+    terra: { cli: 'codex', model: 'gpt-6.1-terra', effort: 'medium' },
+    local: { cli: 'codex', provider: 'ollama', model: 'qwen3-4b', effort: 'low' },
+  };
+  const delegation = { developpeur: ['neon'], tachesFaciles: ['terra'],
+    relecteur: { parDefaut: ['terra'], selonAuteur: { neon: ['terra'] } } };
+  const guide = formatGuide({}, delegation, { agents });
+  assert.match(guide, /\*\*neon\*\* — gemini-4-neon-medium, effort medium \(agy\) · developpeur\n/);
+  assert.match(guide, /\*\*terra\*\* — gpt-6\.1-terra, effort medium \(codex\) · tachesFaciles, relecteur\n/);
+  assert.match(guide, /\*\*local\*\* — qwen3-4b, effort low \(ollama\)\n/);
 });
 
 test('nay role et nay usage : agent choisi selon la délégation perso, bascule en lecture seule', async (t) => {
