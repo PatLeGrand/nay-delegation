@@ -27,6 +27,17 @@ for (const mode of ['write', 'read']) {
   });
 }
 
+test('Codex : un fournisseur local ignore la config perso, coupe les fonctions lourdes, au lancement et à la reprise', () => {
+  const options = { model: 'qwen3:8b', effort: 'medium', mode: 'read', cwd: '/w', outputFile: '/o' };
+  const disabled = codex.LOCAL_DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]);
+  assert.deepEqual(codex.buildArgs({ ...options, provider: 'ollama' }), ['exec', '--json', '--skip-git-repo-check',
+    '-C', '/w', '-m', 'qwen3:8b', '-c', 'model_reasoning_effort=medium', '--ignore-user-config', ...disabled,
+    '-c', 'model_provider="ollama"', '-s', 'read-only', '-o', '/o', '-']);
+  const resumed = codex.buildArgs({ ...options, provider: 'ollama', resume: 'session' });
+  assert.ok(resumed.includes('model_provider="ollama"') && resumed.includes('--ignore-user-config'));
+  assert.ok(!codex.buildArgs(options).some((arg) => arg.includes('model_provider')));
+});
+
 test('agy : bac à sable en écriture, jamais combiné à --dangerously-skip-permissions', () => {
   const options = { model: 'm', effort: 'high', prompt: 'p', timeoutMin: 20 };
   const write = agy.buildArgs({ ...options, mode: 'write' });

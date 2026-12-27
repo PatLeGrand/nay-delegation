@@ -87,6 +87,11 @@ test('Validation d’un agent : champs, catalogue, efforts et modèle retiré', 
   assert.match(validateAgent({ ...agent, cli: 'autre' }, options)[0], /CLI inconnu/);
   assert.match(validateAgent({ ...agent, extra: 1 }, options)[0], /Champs inconnus/);
   assert.match(validateAgent({ ...agent, model: 'a"b' }, options)[0], /Modèle invalide/);
+  const local = { cli: 'codex', provider: 'litellm', model: 'qwen3:8b', effort: 'medium', timeoutMin: 30 };
+  assert.deepEqual(validateAgent(local, options), []);
+  assert.match(validateAgent({ ...local, cli: 'agy' }, options)[0], /Fournisseur invalide/);
+  assert.match(validateAgent({ ...local, provider: 'a"b' }, options)[0], /Fournisseur invalide/);
+  assert.match(validateAgent({ ...agent, model: 'qwen3:8b' }, options)[0], /Modèle invalide/);
   assert.deepEqual(validateName('sol-6.2', { sol: {} }), []);
   for (const name of ['sol', 'Sol', '6sol', 'orchestrateur', '', 'a/b']) assert.equal(validateName(name, { sol: {} }).length, 1, name);
 });

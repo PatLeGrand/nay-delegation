@@ -37,6 +37,7 @@ export async function readQuotas({ loadConfig = loadQuotaConfig, clock = Date.no
 export function isAgentAvailable(agentName, quotas, config) {
   const agent = config.agents[agentName];
   if (!agent) return { available: true, reason: `Agent inconnu : ${agentName}` };
+  if (agent.provider) return { available: true, reason: `Fournisseur ${agent.provider}, hors quota` };
   const quota = quotas[agent.cli];
   if (!quota || quota.status !== 'ok') return { available: true, reason: quota?.reason ?? 'Quota inconnu' };
   const specific = config.thresholds?.[agentName];
