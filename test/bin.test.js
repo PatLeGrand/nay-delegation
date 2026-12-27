@@ -10,7 +10,7 @@ import { readConfig } from '../src/config.js';
 import { isAgentAvailable, quotaAgentConfig } from '../src/quota/index.js';
 
 function streams(text = '') {
-  const captured = { stdout: '', stderr: '', input: Readable.from([text]) };
+  const captured = { stdout: '', stderr: '', input: Readable.from([text]), providerQuotaReader: async () => ({}) };
   captured.output = { write(chunk) { captured.stdout += chunk; } };
   captured.errorOutput = { write(chunk) { captured.stderr += chunk; } };
   return captured;
@@ -148,7 +148,7 @@ test('choose sans --unavailable saute un agent dont le quota réel est sous son 
   const chosen = list.find((agent) => isAgentAvailable(agent, quotas, config).available);
   const skipped = list.slice(0, list.indexOf(chosen));
   assert.ok(skipped.length, 'la liste configurée doit commencer par un agent Codex');
-  assert.equal(captured.stdout, `Agent choisi : ${chosen}\n${skipped.map((agent) => `Sauté : ${agent} (indisponible)\n`).join('')}`);
+  assert.equal(captured.stdout, `Agent choisi : ${chosen}\n${skipped.map((agent) => `Sauté : ${agent} (quota ${isAgentAvailable(agent, quotas, config).reason})\n`).join('')}`);
 });
 
 test('status résume les appels et les alertes d’un fichier d’événements', async (t) => {

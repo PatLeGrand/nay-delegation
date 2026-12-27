@@ -20,22 +20,22 @@ import { guideCommand, roleCommand, usageCommand } from './roleCommands.js';
 import { loadRolesReport } from './roles.js';
 import { readLayer, userConfigDir } from './userConfig.js';
 import { startServer } from './server/app.js';
-import { readQuotas, isAgentAvailable, quotaAgentConfig } from './quota/index.js';
+import { readProviderQuota, readQuotas, isAgentAvailable, quotaAgentConfig } from './quota/index.js';
 import { remainingPct } from './quota/common.js';
 import { runUpdate } from './update.js';
 import { createCatalog } from './models/catalog.js';
 
 const USAGE = `Usage :
-  nay run <agent> <brief.md|-> [--read-only] [--feature <nom>] [--role <rôle>] [--cwd <dossier>] [--commit] [--effort low|medium|high|xhigh]
+  nay run <agent> <brief.md|-> [--read-only] [--feature <nom>] [--role <rôle>] [--cwd <dossier>] [--commit] [--effort low|medium|high|xhigh] [--force]
       [--skip-permissions]   (agy en écriture, worktree Git lié uniquement)
   nay resume <callId> <brief.md|-> [--cwd <dossier>] [--commit]
-  nay story <brief.md|-> [--cwd <dossier>] [--feature <nom>] [--rounds <n>] [--id <storyId>] [--dev <agent>] [--skip-baseline] [--no-roles] [--no-conformity]
-  nay plan <plan.md> --cwd <projet> [--feature <nom>] [--parallel <n>] [--dev <agent>] [--rounds <n>]
+  nay story <brief.md|-> [--cwd <dossier>] [--feature <nom>] [--rounds <n>] [--id <storyId>] [--dev <agent> [--force]] [--skip-baseline] [--no-roles] [--no-conformity]
+  nay plan <plan.md> --cwd <projet> [--feature <nom>] [--parallel <n>] [--dev <agent> [--force]] [--rounds <n>]
   nay wait <id>... | --feature <nom> [--feature <nom>...] [--since 10m|<ISO>]
       [--until done,failed,needs_input] [--all] [--timeout <min>]
   nay diagnose <storyId|callId> [--explain]   (chronologie et cause d'un échec ; --explain : avis d'un explorateur)
-  nay role <rôle> <brief.md|-> [--cwd <dossier>] [--feature <nom>] [--diff <révision>] [--commit]
-  nay guide [--cwd <projet>]   (consignes de l'orchestrateur : rôles perso et du projet, règles, questions à poser)
+  nay role <rôle> <brief.md|-> [--cwd <dossier>] [--feature <nom>] [--diff <révision>] [--commit] [--force]
+  nay guide [--cwd <projet>]   (consignes de l'orchestrateur : modèles disponibles, rôles perso et du projet, règles, questions à poser)
   nay usage <rôle> toujours|sur-demande|proposer|selon-diff <motif>…|demander [--cwd <projet>]
   nay choose <rôle> [--author <agent>] [--unavailable a,b]   (sans --unavailable : quotas réels)
   nay check-config [--cwd <projet>]
@@ -43,7 +43,8 @@ const USAGE = `Usage :
   nay models [--refresh]   (modèles proposés par chaque CLI ; sans --refresh : dernier catalogue connu)
   nay ui
   nay update   (main propre → git pull → check-config → redémarre le service nay-ui)
-  nay status [--file <events.jsonl>] [--feature <nom>] [--project <nom|->]`;
+  nay status [--file <events.jsonl>] [--feature <nom>] [--project <nom|->]
+Sous le seuil de quota d'un agent demandé, Nay avertit sans rien lancer (code 2) ; --force le lance quand même.`;
 
 // Racine du dépôt Nay : le dossier qui contient config/.
 const NAY_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -74,9 +75,9 @@ async function chooseCommand(args, output, quotasReader) {
   const [role] = positionals;
   // Valider rôle et auteur avant de lancer la lecture des quotas, qui démarre agy.
   candidatesFor(role, { author: values.author });
-  const isAvailable = values.unavailable === undefined
-    ? await quotaAvailability(quotasReader) : simulatedAvailability(values.unavailable);
-  const result = chooseAgent(role, { author: values.author, isAvailable });
+  const availability = values.unavailable === undefined
+    ? await quotaAvailability(quotasReader) : { isAvailable: simulatedAvailability(values.unavailable) };
+  const result = chooseAgent(role, { author: values.author, ...availability });
   output.write(`Agent choisi : ${result.agent}\n`);
   for (const { agent, reason } of result.skipped) output.write(`Sauté : ${agent} (${reason})\n`);
   return 0;
@@ -85,7 +86,32 @@ async function chooseCommand(args, output, quotasReader) {
 async function quotaAvailability(quotasReader) {
   const quotas = await quotasReader();
   const config = quotaAgentConfig();
-  return (agent) => isAgentAvailable(agent, quotas, config).available;
+  const check = (agent) => isAgentAvailable(agent, quotas, config);
+  return { isAvailable: (agent) => check(agent).available,
+    // Un agent peut aussi être écarté après un échec, avec un quota suffisant.
+    unavailableReason: (agent) => check(agent).available ? 'indisponible' : `quota ${check(agent).reason}` };
+}
+
+// `--force` lève le seuil du seul agent imposé : les relecteurs restent choisis selon les quotas.
+async function devAvailability(quotasReader, { dev, force }) {
+  const availability = await quotaAvailability(quotasReader);
+  return force ? { ...availability, isAvailable: (agent) => agent === dev || availability.isAvailable(agent) }
+    : availability;
+}
+
+// L'orchestrateur a nommé ce modèle : on l'avertit et il décide, sans bascule vers un autre.
+// Une relance avec --force ne relit pas le quota : la décision est prise.
+async function lowQuota(agent, providerQuotaReader) {
+  const config = quotaAgentConfig();
+  const cli = config.agents[agent]?.cli;
+  if (!cli) return null;
+  const { available, reason } = isAgentAvailable(agent, await providerQuotaReader(cli), config);
+  return available ? null : lowQuotaWarning(agent, reason);
+}
+
+function lowQuotaWarning(agent, reason) {
+  return `Quota bas : ${agent} (${reason}). Rien n’a été lancé.\n`
+    + 'Pour continuer quand même, relance la même commande avec --force.\n';
 }
 
 function simulatedAvailability(list) {
@@ -105,7 +131,8 @@ function storyJournal() {
   }
 }
 
-function validateDev(dev) {
+function validateDev(dev, force) {
+  if (force && dev === undefined) throw new Error('--force s’utilise avec --dev <agent>');
   if (dev !== undefined && !Object.hasOwn(readConfig('agents'), dev)) throw new Error(`--dev : agent inconnu : ${dev}`);
 }
 
@@ -113,12 +140,12 @@ function validateDev(dev) {
 async function storyCommand(args, { input, output, execute, quotasReader, storyRunner }) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     cwd: { type: 'string' }, feature: { type: 'string' }, rounds: { type: 'string', default: '2' },
-    id: { type: 'string' }, dev: { type: 'string' },
+    id: { type: 'string' }, dev: { type: 'string' }, force: { type: 'boolean', default: false },
     'skip-baseline': { type: 'boolean', default: false },
     'no-roles': { type: 'boolean', default: false },
     'no-conformity': { type: 'boolean', default: false },
   } });
-  validateDev(values.dev);
+  validateDev(values.dev, values.force);
   if (values.id !== undefined && !JOB_ID.test(values.id)) throw new Error('--id : 1 à 64 caractères parmi A-Z a-z 0-9 _ . -');
   if (positionals.length !== 1) throw new Error(USAGE);
   const rounds = Number(values.rounds);
@@ -128,7 +155,7 @@ async function storyCommand(args, { input, output, execute, quotasReader, storyR
   const cwd = resolve(values.cwd ?? process.cwd());
   const journal = storyJournal();
   const report = await storyRunner(text, { cwd, feature: values.feature ?? basename(cwd), maxRounds: rounds,
-    execute, isAvailable: await quotaAvailability(quotasReader), journal: journal.emit,
+    execute, ...await devAvailability(quotasReader, values), journal: journal.emit,
     ...(values.id ? { storyId: values.id } : {}), ...(values.dev ? { dev: values.dev } : {}),
     ...(values['skip-baseline'] ? { skipBaseline: true } : {}),
     ...(values['no-roles'] ? { skipRoles: true } : {}),
@@ -144,23 +171,28 @@ function positiveInteger(value, option) {
   return number;
 }
 
-async function planCommand(args, { output, execute, quotasReader, storyRunner }) {
+async function planCommand(args, { output, errorOutput, execute, quotasReader, storyRunner }) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     cwd: { type: 'string' }, feature: { type: 'string' }, rounds: { type: 'string' },
-    dev: { type: 'string' }, parallel: { type: 'string' },
+    dev: { type: 'string' }, force: { type: 'boolean', default: false }, parallel: { type: 'string' },
   } });
   if (positionals.length !== 1 || !values.cwd) throw new Error(USAGE);
-  validateDev(values.dev);
+  validateDev(values.dev, values.force);
   const maxRounds = values.rounds === undefined ? undefined : positiveInteger(values.rounds, '--rounds');
   const parallel = positiveInteger(values.parallel ?? readConfig('plan').parallel, '--parallel');
   const tasks = parsePlan(await readFile(positionals[0], 'utf8'));
   const cwd = resolve(values.cwd);
   const workspace = await planWorkspace(cwd, parallel);
-  const isAvailable = await quotaAvailability(quotasReader);
+  const availability = await devAvailability(quotasReader, values);
+  // Averti avant la première tâche, plutôt qu'une fois par story et par worktree.
+  if (values.dev && !availability.isAvailable(values.dev)) {
+    errorOutput.write(lowQuotaWarning(values.dev, availability.unavailableReason(values.dev)));
+    return 2;
+  }
   const journal = storyJournal();
   try {
     const reports = await runPlan(tasks, { parallel, workspace, storyRunner, storyOptions: {
-      execute, dev: values.dev, maxRounds, feature: values.feature ?? basename(cwd), isAvailable,
+      execute, dev: values.dev, maxRounds, feature: values.feature ?? basename(cwd), ...availability,
       journal: journal.emit,
     } });
     for (const report of reports) output.write(`${formatTask(report)}\n`);
@@ -229,7 +261,8 @@ async function readStdin(stream) {
 }
 
 export async function runCommand(args, { input = process.stdin, output = process.stdout,
-  errorOutput = process.stderr, execute = runAgent, resumer = resumeCall, quotasReader = readQuotas, now = Date.now,
+  errorOutput = process.stderr, execute = runAgent, resumer = resumeCall, quotasReader = readQuotas,
+  providerQuotaReader = readProviderQuota, now = Date.now,
   committer = commitAndRecord, storyRunner = runStory, updater = runUpdate,
   catalog = createCatalog({ root: repositoryRoot() }), waitOptions = {}, diagnoseOptions = {},
   engineLoader = loadEngineConfig } = {}) {
@@ -251,7 +284,7 @@ export async function runCommand(args, { input = process.stdin, output = process
     }
     if (args[0] === 'resume') return await resumeCommand(args.slice(1), { input, output, errorOutput, resumer, committer });
     if (args[0] === 'status') return await statusCommand(args.slice(1), output, now);
-    if (args[0] === 'plan') return await planCommand(args.slice(1), { output, execute, quotasReader, storyRunner });
+    if (args[0] === 'plan') return await planCommand(args.slice(1), { output, errorOutput, execute, quotasReader, storyRunner });
     if (args[0] === 'story') return await storyCommand(args.slice(1), { input, output, execute, quotasReader, storyRunner });
     if (args[0] === 'choose') return await chooseCommand(args.slice(1), output, quotasReader);
     if (args[0] === 'check-config') return checkConfigCommand(args.slice(1), output, engineLoader);
@@ -259,19 +292,20 @@ export async function runCommand(args, { input = process.stdin, output = process
     if (args[0] === 'usage') return usageCommand(args.slice(1), output);
     if (args[0] === 'role') {
       return await roleCommand(args.slice(1), { input, output, errorOutput, execute, committer, readStdin, finish,
-        isAvailable: await quotaAvailability(quotasReader) });
+        ...await quotaAvailability(quotasReader) });
     }
     if (args[0] === 'models') return await modelsCommand(args.slice(1), output, catalog);
     if (args[0] === 'wait') return await waitCommand(args.slice(1), { output, now, ...waitOptions });
     if (args[0] === 'diagnose') {
       return await diagnoseCommand(args.slice(1), { output, now, execute,
-        availability: () => quotaAvailability(quotasReader), ...diagnoseOptions });
+        availability: async () => (await quotaAvailability(quotasReader)).isAvailable, ...diagnoseOptions });
     }
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
       'read-only': { type: 'boolean', default: false },
       feature: { type: 'string' }, role: { type: 'string' }, cwd: { type: 'string' },
       commit: { type: 'boolean', default: false }, effort: { type: 'string' },
       'skip-permissions': { type: 'boolean', default: false },
+      force: { type: 'boolean', default: false },
     } });
     const [command, agent, brief] = positionals;
     if (command === 'quota' && positionals.length === 1 && args.length === 1) {
@@ -280,6 +314,11 @@ export async function runCommand(args, { input = process.stdin, output = process
     }
     if (command !== 'run' || positionals.length !== 3) throw new Error(USAGE);
     if (values.commit && values['read-only']) throw new Error('--commit est incompatible avec --read-only');
+    const warning = values.force ? null : await lowQuota(agent, providerQuotaReader);
+    if (warning) {
+      errorOutput.write(warning);
+      return 2;
+    }
     const briefText = brief === '-' ? await readStdin(input) : await readFile(brief, 'utf8');
     const prompt = values.commit ? `${briefText}${COMMIT_INSTRUCTIONS}` : briefText;
     const result = await execute(agent, prompt, { mode: values['read-only'] ? 'read' : 'write',
@@ -338,7 +377,7 @@ function printQuotas(quotas, config, output) {
   }
   const unavailable = Object.keys(config.agents).map((name) => [name, isAgentAvailable(name, quotas, config)])
     .filter(([, result]) => !result.available);
-  if (unavailable.length) output.write(`Agents indisponibles : ${unavailable.map(([name, result]) => `${name} (${result.reason})`).join(', ')}\n`);
+  if (unavailable.length) output.write(`Agents sous leur seuil (--force pour les lancer quand même) : ${unavailable.map(([name, result]) => `${name} (${result.reason})`).join(', ')}\n`);
 }
 
 async function resumeCommand(args, { input, output, errorOutput, resumer, committer }) {

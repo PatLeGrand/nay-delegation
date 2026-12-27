@@ -7,7 +7,10 @@ exécuté pas à pas par un agent IA comme par un humain.
 Linux et macOS. La skill de l'orchestrateur est dans [skills/nay/SKILL.md](skills/nay/SKILL.md) (Claude Code,
 Codex, Antigravity), à installer par un lien (section 6 du guide).
 
-L'orchestrateur (Claude Opus) coordonne ; le moteur exécute le travail mécanique :
+Nay met des modèles à la disposition de l'orchestrateur (Claude Opus), sans imposer de parcours :
+il choisit le modèle et l'appelle avec `nay run`. `nay guide` liste les modèles et les règles des
+rôles perso ; `nay story` et `nay plan`, qui enchaînent dev et relecture, sont facultatifs.
+Le moteur exécute le travail mécanique :
 appel des agents par leur CLI, choix du relecteur, fiches de fonctionnalité,
 travail en parallèle et journal de consommation des jetons.
 Une interface localhost expose cette consommation et le suivi des agents.
@@ -175,6 +178,21 @@ dossier seul (`read_file(/chemin/dossier)` couvre tout ce qu'il contient).
 Les tests utilisent des processus et des flux simulés ; ils ne lancent aucun
 agent et ne consomment aucun jeton.
 
+### Quota bas : avertir, puis laisser décider
+
+Quand l'orchestrateur nomme un modèle (`nay run <agent>`, `--dev <agent>`) dont le quota est sous son
+seuil (`config/quotas.json`), Nay ne lance rien, affiche la raison et sort avec le code `2` :
+
+```text
+Quota bas : sol (5h : 24 % restants, seuil 25 %). Rien n’a été lancé.
+Pour continuer quand même, relance la même commande avec --force.
+```
+
+`--force` lance sans revérifier le quota. Avec `nay story` et `nay plan`, il s'utilise avec `--dev` et
+ne lève que le seuil de ce dev : les relecteurs restent choisis selon les quotas. Avec `nay role`, il
+sert quand tous les modèles du rôle sont sous leur seuil. Un quota inconnu n'avertit pas.
+Quand Nay choisit lui-même, il passe au modèle suivant et indique la raison (`sauté : …`).
+
 ## Projets détectés automatiquement
 
 Nay journalise le projet et la branche du dossier de travail. Les worktrees Git liés sont
@@ -188,7 +206,7 @@ temporaires déclarés dans `config/projects.json` sont classés sans projet.
 `nay status --project -` pour les appels sans projet. L'API expose aussi la liste des projets et
 les agrégats de consommation par projet. [Documentation de l'API](docs/api.md)
 
-## Enchaîner dev et revue (`nay story`)
+## Enchaîner dev et revue (`nay story`, facultatif)
 
 ```bash
 node bin/nay.js story brief.md --cwd /chemin/du/projet [--feature <nom>] [--rounds 2] [--id <storyId>] [--dev <agent>] [--skip-baseline] [--no-roles] [--no-conformity]
@@ -306,7 +324,7 @@ affichés) ou désaccord à trancher, `2` aucun agent disponible. `--feature` va
 Si le dev s'arrête sur une question sans rien modifier, la story s'arrête (`BLOQUÉ`) et
 affiche la question.
 
-## Enchaîner plusieurs stories (`nay plan`)
+## Enchaîner plusieurs stories (`nay plan`, facultatif)
 
 ```bash
 nay plan livraison.md --cwd ./projet --feature livraison --parallel 2 --dev sol --rounds 3
@@ -490,6 +508,7 @@ la limite des requêtes et les intervalles SSE. Le serveur suit [le contrat API]
 Le sélecteur de projet en haut de page filtre les appels, la consommation, la télémétrie en
 direct et les stories. Les projets sont proposés par activité la plus récente, avec « Essais hors
 Git » quand le journal contient des appels sans projet. Le choix est mémorisé dans le navigateur.
+Un onglet caché ne relit plus rien (la lecture des quotas lance `agy`) ; il se remet à jour au retour.
 Changer de projet réinitialise le filtre de fonctionnalité. La branche s'affiche pour les appels
 sans fonctionnalité quand elle est connue.
 
@@ -524,7 +543,9 @@ clair/sombre, `Échap` pour fermer la boîte noire) :
 
 ### Catalogue des modèles
 
-Au démarrage, `nay ui` relit en arrière-plan les modèles de chaque CLI : `codex debug models`
+À l'ouverture de la page, `nay ui` relit en arrière-plan les modèles de chaque CLI si le catalogue
+a plus de `maxAgeHours` (24 h, `config/models.json`), plus de `retryAfterHours` (1 h) quand un CLI
+était en échec, ou si la liste Claude a changé ; le Hangar permet de l'actualiser à tout moment. Sources : `codex debug models`
 (modèles visibles), `agy models` (variantes `-low`…`-xhigh` regroupées en `modele-{effort}`) et,
 faute de commande côté Claude, la liste fixe `claude` de `config/models.json`. Le résultat est
 gardé dans `.nay/state/models.json` ; un CLI en échec garde son dernier catalogue, marqué périmé.

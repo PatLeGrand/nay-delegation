@@ -79,7 +79,7 @@ test('La commande quota affiche les fournisseurs et les agents indisponibles', a
   assert.equal(code, 0);
   assert.match(text, /codex : 5h 20 %/);
   assert.match(text, /agy : inconnu \(absent\)/);
-  assert.match(text, /Agents indisponibles : sol/);
+  assert.match(text, /Agents sous leur seuil \(--force[^)]*\) : sol \(5h : 20 % restants, seuil 25 %\)/);
 });
 
 

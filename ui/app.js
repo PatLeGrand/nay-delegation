@@ -9,6 +9,7 @@ import {
   fetchModels, fetchProjects, fetchQuota, fetchStatus, fetchUsage, refreshModels, resumeCall, saveDelegation, updateAgent,
   resetDelegation, createRole, updateRole, deleteRole, fetchProjectRoles, setProjectRoleUsage,
 } from './js/api.js';
+import { createVisibilityGate } from './js/visibility.js';
 import { el, mount } from './js/dom.js';
 import { computeSinceIso, formatDuration } from './js/format.js';
 import { featureNames, filterByProject, projectOptions } from './js/model.js';
@@ -280,6 +281,12 @@ function restoreFocus(focus) {
   try { if (focus.selection?.[0] != null) target.setSelectionRange(...focus.selection); } catch { /* idem */ }
 }
 
+const whenVisible = createVisibilityGate(document, () => {
+  void refreshAll({ includeSlow: true });
+  if (state.view === 'relais') void refreshStoryChecks();
+  scheduleInspectorRefresh(state.inspector.callId);
+});
+
 async function refreshAll({ includeSlow = true, includeUsage = true } = {}) {
   const filters = { feature: state.feature, project: state.project };
   const revision = projectRevision;
@@ -373,7 +380,7 @@ function connectSse() {
   source.addEventListener('open', () => {
     if (sseSource !== source) return;
     state.sseState = 'open';
-    if (state.view === 'relais') void refreshStoryChecks();
+    if (state.view === 'relais') whenVisible(refreshStoryChecks);
     if (state.view === 'orbite') render();
   });
 
@@ -381,7 +388,7 @@ function connectSse() {
     if (sseSource !== source) return;
     let payload;
     try { payload = JSON.parse(event.data); } catch { return; }
-    if (payload.kind === 'story_end' && state.view === 'relais') void refreshStoryChecks();
+    if (payload.kind === 'story_end' && state.view === 'relais') whenVisible(refreshStoryChecks);
     state.liveEvents.unshift(payload);
     if (state.liveEvents.length > LIVE_TAPE_LIMIT) state.liveEvents.length = LIVE_TAPE_LIMIT;
 
@@ -394,7 +401,7 @@ function connectSse() {
     // Rafraîchit /api/status (anti-rebond court) pour tenir l'Orrery et la frise à jour.
     clearTimeout(statusDebounceTimer);
     statusDebounceTimer = setTimeout(() => {
-      void refreshAll({ includeSlow: false, includeUsage: payload.kind === 'call_end' });
+      whenVisible(() => refreshAll({ includeSlow: false, includeUsage: payload.kind === 'call_end' }));
     }, 350);
   });
 
@@ -424,14 +431,14 @@ function scheduleInspectorRefresh(callId) {
   clearTimeout(inspectorRefreshTimer);
   const ended = state.inspector.data?.events?.some((e) => e.kind === 'call_end');
   if (!state.inspector.open || state.inspector.callId !== callId || ended) return;
-  inspectorRefreshTimer = setTimeout(async () => {
+  inspectorRefreshTimer = setTimeout(() => whenVisible(async () => {
     if (!state.inspector.open || state.inspector.callId !== callId) return;
     try {
       state.inspector.data = await fetchCall(callId);
       renderInspector(dom.drawerRoot, state, actions);
       scheduleInspectorRefresh(callId);
     } catch { /* ignore */ }
-  }, CALL_LIVE_REFRESH_MS);
+  }), CALL_LIVE_REFRESH_MS);
 }
 
 // Après un changement de flotte, tout ce qui liste les agents est relu.
@@ -869,4 +876,4 @@ render();
 void refreshAll({ includeSlow: true });
 connectSse();
 startLiveTick();
-setInterval(() => { void refreshAll({ includeSlow: true }); }, REFRESH_MS);
+setInterval(() => whenVisible(() => refreshAll({ includeSlow: true })), REFRESH_MS);

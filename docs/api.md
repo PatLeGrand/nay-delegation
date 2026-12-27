@@ -146,7 +146,7 @@ Corps : l'objet `delegation` complet. Exige `Content-Type: application/json` et 
 
 ### `GET /api/models`
 
-Catalogue des modèles par CLI (`src/models/catalog.js`), lu au démarrage du serveur puis gardé
+Catalogue des modèles par CLI (`src/models/catalog.js`), relu en arrière-plan par cette route s'il a plus de 24 h (1 h après un échec), et gardé
 dans `.nay/state/models.json` :
 
 ```json

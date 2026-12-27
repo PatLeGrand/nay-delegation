@@ -9,7 +9,7 @@ import { COMMIT_INSTRUCTIONS, commitRequest, parseCommitRequest } from '../src/c
 import { runCommand } from '../src/command.js';
 
 function streams(text = '') {
-  const captured = { stdout: '', stderr: '', input: Readable.from([text]) };
+  const captured = { stdout: '', stderr: '', input: Readable.from([text]), providerQuotaReader: async () => ({}) };
   captured.output = { write(chunk) { captured.stdout += chunk; } };
   captured.errorOutput = { write(chunk) { captured.stderr += chunk; } };
   return captured;
