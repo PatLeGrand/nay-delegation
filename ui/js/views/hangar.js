@@ -182,7 +182,7 @@ export function renderHangar(state, actions) {
       el('div', null,
         el('h2', { class: 'view-banner__title' }, 'Hangar'),
         el('p', { class: 'muted small' },
-          'Catalogue relu à chaque démarrage de nay ui. Un agent ajouté ici apparaît aussitôt dans l’Aiguillage, où lui donner un rôle.'),
+          'Catalogue relu à l’ouverture de la page, une fois par jour au plus. Un agent ajouté ici apparaît aussitôt dans l’Aiguillage, où lui donner un rôle.'),
       ),
       el('div', { class: 'view-banner__actions' },
         el('label', { class: 'hangar-toggle small' },

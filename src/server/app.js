@@ -214,8 +214,6 @@ export async function startServer({ root, output = process.stdout, ...options } 
     server.listen(config.port, config.host, () => { server.off('error', reject); resolve(); });
   });
   output.write(`Interface Nay : http://${config.host}:${server.address().port}\n`);
-  // Catalogue relu à chaque démarrage, sans retarder l'ouverture de l'interface.
-  server.catalog?.refresh().catch((error) => process.stderr.write(`Catalogue des modèles : ${error.message}\n`));
   return server;
 }
 
