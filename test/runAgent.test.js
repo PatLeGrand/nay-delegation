@@ -342,6 +342,24 @@ test('agy : --dangerously-skip-permissions seulement si demandé, en écriture',
   assert.ok(!agyCli.buildArgs({ ...base, mode: 'read', skipPermissions: true }).includes('--dangerously-skip-permissions'));
 });
 
+test('Un modèle local garde son fournisseur jusqu’au processus, au lancement et à la reprise', async (t) => {
+  const launches = [];
+  const cwd = await setup(t, async ({ child, args }) => {
+    launches.push(args);
+    await writeFile(args[args.indexOf('-o') + 1], 'fait');
+    finish(child, '{"type":"thread.started","thread_id":"session-locale"}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n');
+  });
+  const usagePath = '.nay/state/usage.jsonl';
+  const first = await runAgent('gemma-local', 'brief', { cwd, mode: 'read', usagePath });
+  assert.equal(first.status, 'ok', first.error);
+  assert.equal((await resumeCall(first.callId, 'suite', { journalRoot: cwd, usagePath })).status, 'ok');
+  assert.equal(launches.length, 2);
+  assert.ok(launches[1].includes('resume') && launches[1].includes('session-locale'));
+  for (const args of launches) {
+    assert.ok(args.includes('model_provider="ollama"') && args.includes('--ignore-user-config'));
+  }
+});
+
 test('Un identifiant de reprise invalide est refusé sans lancer de processus', async (t) => {
   const cwd = await setup(t, () => assert.fail('processus interdit'));
   const result = await runAgent('hydrogen', 'brief', { cwd, mode: 'read', resume: '--dangerously-skip-permissions' });

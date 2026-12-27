@@ -1,5 +1,6 @@
 import { isSessionId } from '../session.js';
 import { readConfig } from '../config.js';
+import { isProviderName } from '../agents.js';
 import { toolDescriptor } from './events.js';
 import { emptyUsage, failResult } from './usage.js';
 
@@ -12,6 +13,8 @@ export const LOCAL_DISABLED_FEATURES = ['apps', 'browser_use', 'browser_use_exte
 
 export function buildArgs({ model, effort, mode = 'write', cwd, outputFile, resume, skipPermissions = false, provider }) {
   const sandbox = mode !== 'write' ? 'read-only' : skipPermissions ? 'danger-full-access' : 'workspace-write';
+  // Le nom est inséré dans une valeur TOML : un guillemet y ajouterait d'autres réglages.
+  if (provider !== undefined && !isProviderName(provider)) throw new Error(`Fournisseur invalide : ${provider}`);
   const providerArgs = provider ? ['--ignore-user-config',
     ...LOCAL_DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
     '-c', `model_provider="${provider}"`] : [];

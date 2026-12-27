@@ -1,6 +1,7 @@
 // Points d'accès /api/models et /api/agents : catalogue des CLI et agents du dev.
 // Les ajouts et modifications vont dans sa config perso ; config/agents.json n'est pas modifié.
 import { rolesUsing, validateAgent, validateName } from '../agents.js';
+import { usesModel } from '../models/catalog.js';
 import { readLayered, savePersonal } from './delegation.js';
 import { httpError } from './paths.js';
 
@@ -32,7 +33,7 @@ export async function readModels(root, catalog, userDir) {
   const providers = Object.fromEntries(Object.entries(data.providers).map(([cli, provider]) => [cli, {
     ...provider,
     models: provider.models.map((entry) => ({ ...entry, usedBy: Object.entries(agents)
-      .filter(([, agent]) => agent.cli === cli && agent.model === entry.model).map(([name]) => name) })),
+      .filter(([, agent]) => usesModel(agent, cli, entry.model)).map(([name]) => name) })),
   }]));
   return { fetchedAt: data.fetchedAt, refreshing: catalog.refreshing(), providers };
 }

@@ -176,3 +176,54 @@ test('Conflit entre dépendances : tâche en échec, fusion annulée, story non 
   assert.equal(await git(worktree, 'status', '--porcelain'), '');
   assert.match(result.output, /^D · non lancée/m);
 });
+
+test('Trois dépendances : toutes fusionnées, ou tâche en échec si la dernière est en conflit', async t => {
+  const plan = await fixture(t);
+  const markdown = task('A') + task('B') + task('C') + task('D', 'A, B, C');
+  const run = async files => {
+    const { repo, git } = await gitRepo(t);
+    const seen = new Map();
+    const result = await plan(markdown, committingStory(git, files, seen), ['--parallel', '3'], repo);
+    return { repo, git, seen, result };
+  };
+  const [merged, conflict] = [await run({}), await run({ A: ['base.txt', 'A\n'], C: ['base.txt', 'C\n'] })];
+  assert.equal(merged.result.code, 0, merged.result.errors + merged.result.output);
+  assert.deepEqual((await merged.git(merged.seen.get('D'), 'ls-files')).split('\n').sort(),
+    ['A.txt', 'B.txt', 'C.txt', 'D.txt', 'base.txt']);
+  assert.ok(!conflict.seen.has('D'));
+  const line = conflict.result.output.split('\n').find(text => text.startsWith('D · '));
+  assert.match(line, /ÉCHEC .* Fusion de C .*base\.txt/);
+  const worktree = join(conflict.repo, '.nay/worktrees', /nay\/plan-(\w+)/.exec(line)[1]);
+  assert.equal(await conflict.git(worktree, 'status', '--porcelain'), '');
+});
+
+test('Fusion des dépendances malgré merge.ff = only', async t => {
+  const plan = await fixture(t);
+  const { repo, git } = await gitRepo(t);
+  await git(repo, 'config', 'merge.ff', 'only');
+  const result = await plan(task('A') + task('B') + task('C', 'A, B'),
+    committingStory(git, {}, new Map()), ['--parallel', '2'], repo);
+  assert.equal(result.code, 0, result.errors + result.output);
+});
+
+test('Panne pendant la fusion : la cause de stderr est affichée avec la sortie de git', async t => {
+  const plan = await fixture(t);
+  const { repo, git } = await gitRepo(t);
+  const lines = Array.from({ length: 20 }, (_, index) => `ligne ${index}`);
+  await writeFile(join(repo, 'base.txt'), `${lines.join('\n')}\n`);
+  await git(repo, 'commit', '--quiet', '-am', 'long');
+  const edited = (index, text) => `${lines.with(index, text).join('\n')}\n`;
+  const story = committingStory(git, { A: ['base.txt', edited(0, 'A')], B: ['base.txt', edited(19, 'B')] }, new Map());
+  let done = 0;
+  const result = await plan(task('A') + task('B') + task('C', 'A, B'), async (...args) => {
+    const report = await story(...args);
+    // Signature impossible à partir de la fusion seulement : les stories ont déjà committé.
+    if (++done === 2) {
+      await git(repo, 'config', 'gpg.program', 'nay-gpg-absent');
+      await git(repo, 'config', 'commit.gpgsign', 'true');
+    }
+    return report;
+  }, ['--parallel', '2'], repo);
+  const line = result.output.split('\n').find(text => text.startsWith('C · '));
+  assert.match(line, /ÉCHEC .*nay-gpg-absent.*base\.txt/);
+});

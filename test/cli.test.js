@@ -35,7 +35,11 @@ test('Codex : un fournisseur local ignore la config perso, coupe les fonctions l
     '-c', 'model_provider="ollama"', '-s', 'read-only', '-o', '/o', '-']);
   const resumed = codex.buildArgs({ ...options, provider: 'ollama', resume: 'session' });
   assert.ok(resumed.includes('model_provider="ollama"') && resumed.includes('--ignore-user-config'));
+  assert.deepEqual(resumed.filter((arg, index) => resumed[index - 1] === '--disable'), codex.LOCAL_DISABLED_FEATURES);
   assert.ok(!codex.buildArgs(options).some((arg) => arg.includes('model_provider')));
+  for (const provider of ['x" y', 'a\nb', '', 3]) {
+    assert.throws(() => codex.buildArgs({ ...options, provider }), /Fournisseur invalide/, String(provider));
+  }
 });
 
 test('agy : bac à sable en écriture, jamais combiné à --dangerously-skip-permissions', () => {

@@ -89,10 +89,12 @@ export async function planWorkspace(cwd, parallel) {
 // Un conflit arrête la tâche : la fusion est annulée et la branche reste à examiner.
 async function mergeParent(path, parent, branch) {
   try {
-    await git('git', ['merge', '--no-edit', parent.branch], { cwd: path });
+    // `--ff` : un réglage `merge.ff = only` refuserait toute vraie fusion, même sans conflit.
+    await git('git', ['merge', '--ff', '--no-edit', parent.branch], { cwd: path });
   } catch (error) {
     await git('git', ['merge', '--abort'], { cwd: path }).catch(() => {});
-    const reason = error.stdout?.trim() || error.stderr?.trim() || error.message;
+    // Git annonce un conflit sur stdout et une panne (signature, identité) sur stderr.
+    const reason = [error.stderr, error.stdout].map((text) => text?.trim()).filter(Boolean).join(' — ') || error.message;
     throw Object.assign(new Error(`Fusion de ${parent.id} (${parent.branch}) impossible : ${reason}`), { branch });
   }
 }

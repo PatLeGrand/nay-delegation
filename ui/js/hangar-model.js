@@ -15,6 +15,16 @@ export function suggestAgentName(model, existing, prefixes = MODEL_VENDOR_PREFIX
   for (let index = 2; ; index++) if (!taken.has(`${last}-${index}`)) return `${last}-${index}`;
 }
 
+// Un modèle local n'est pas au catalogue du CLI qui le lance : ni entrée, ni mention « retiré ».
+export function findEntry(models, agent) {
+  if (agent.provider) return null;
+  return models?.providers?.[agent.cli]?.models?.find((entry) => entry.model === agent.model) ?? null;
+}
+
+export function isRetired(models, agent) {
+  return !agent.provider && models?.providers?.[agent.cli]?.status === 'ok' && !findEntry(models, agent);
+}
+
 export function effortsFor(entry) {
   return entry?.efforts?.length ? entry.efforts : AGENT_EFFORTS;
 }

@@ -123,6 +123,7 @@ export function buildOrreryModel({ quota, usage, status, delegation }) {
         glyph: agentGlyph(name),
         color: agentColor(name),
         provider: orbit.id,
+        servedBy: q?.servedBy ?? orbit.id,
         angle,
         x,
         y,

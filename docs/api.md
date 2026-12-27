@@ -56,9 +56,11 @@ Résultat de `readQuotas()` plus la disponibilité de chaque agent :
 ```json
 {
   "providers": { "codex": { "status": "ok", "windows": [{ "label": "5h", "remainingPct": 77, "resetsAt": "…" }], "measuredAt": "…", "stale": false }, "agy": {}, "claude": {} },
-  "agents": [{ "name": "sol", "provider": "codex", "available": true, "reason": "…" }]
+  "agents": [{ "name": "sol", "provider": "codex", "servedBy": "codex", "available": true, "reason": "…" }]
 }
 ```
+
+`provider` est le CLI qui lance l'agent ; `servedBy` est le fournisseur du modèle, par exemple `ollama` pour un modèle local.
 
 ### `GET /api/status`
 

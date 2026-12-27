@@ -269,3 +269,19 @@ test('onglet caché : tâches sautées, une seule mise à jour au retour', () =>
   show(true);
   assert.deepEqual([runs, returns], [1, 1]);
 });
+
+test('modèle local : jamais « retiré » du catalogue, fournisseur affiché dans l’Orbite', async () => {
+  const { findEntry, isRetired } = await import('../ui/js/hangar-model.js');
+  const models = { providers: { codex: { status: 'ok', models: [{ model: 'gpt-6.2-sol' }] } } };
+  const local = { cli: 'codex', provider: 'ollama', model: 'qwen3-4b-16k' };
+  assert.equal(isRetired(models, local), false);
+  assert.equal(findEntry(models, { ...local, model: 'gpt-6.2-sol' }), null);
+  assert.equal(isRetired(models, { cli: 'codex', model: 'ancien' }), true);
+  assert.equal(isRetired(models, { cli: 'codex', model: 'gpt-6.2-sol' }), false);
+  assert.equal(isRetired({ providers: { codex: { status: 'error', models: [] } } }, { cli: 'codex', model: 'ancien' }), false);
+  const { nodes } = buildOrreryModel({ delegation: { agents: ['qwen-local', 'sol'] }, quota: { providers: {}, agents: [
+    { name: 'qwen-local', provider: 'codex', servedBy: 'ollama', available: true },
+    { name: 'sol', provider: 'codex', servedBy: 'codex', available: true }] } });
+  assert.deepEqual(nodes.map(({ name, provider, servedBy }) => [name, provider, servedBy]),
+    [['qwen-local', 'codex', 'ollama'], ['sol', 'codex', 'codex']]);
+});

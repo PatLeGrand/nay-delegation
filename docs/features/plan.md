@@ -37,3 +37,14 @@ correctif, une tâche à plusieurs dépendances partait de la base et ne voyait 
 Après la fusion, si le projet déclare des contrôles et que la base saine est active, un mélange
 cassé s'arrête en `BASE ROUGE` avant tout appel du dev. Un conflit annule la fusion et met la tâche en `ÉCHEC`,
 avec la branche « à examiner » ; ses descendants ne sont pas lancés.
+
+La fusion passe outre `merge.ff = only`, qui refuserait toute vraie fusion. Une panne de git (signature,
+identité) met aussi la tâche en `ÉCHEC`, avec le message d'erreur de git.
+
+## Relecture
+
+- `carbon` (via `nay run`, lecture seule) : CHANGES, 7 constats. Corrigés : `merge.ff = only`, cause de
+  fusion masquée, modèles locaux affichés « retiré », fournisseur ignoré par la validation ou mal formé,
+  affichage et quota des modèles locaux, tests manquants.
+- Écartés par l'orchestrateur : désactiver la signature des commits et inventer une identité git (choix
+  de l'utilisateur), journaliser les fusions échouées pour `nay diagnose` (le bilan donne la raison).
